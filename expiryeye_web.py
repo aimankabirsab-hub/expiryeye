@@ -160,8 +160,8 @@ let stream;go.disabled=true;
 try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}}})}
 catch(e){msg.textContent='Camera not available. Allow camera access, or use a photo below.';go.disabled=false;return}
 cam.srcObject=stream;$('view').style.display='block';await cam.play();
-for(let n=1;n<=10&&cam.isConnected;n++){
-msg.textContent='Hold steady... reading (try '+n+' of 10)';
+for(let n=1;n<=6&&cam.isConnected;n++){
+msg.textContent='Hold steady... reading (try '+n+' of 6)';
 await new Promise(r=>setTimeout(r,1500));
 const w=cam.videoWidth*.9,h=cam.videoHeight*.3,c=document.createElement('canvas');
 c.width=Math.min(w,1200);c.height=h*c.width/w;
@@ -172,7 +172,7 @@ let t;try{const res=await fetch('/scan',{method:'POST',body:f});if(!res.ok)throw
 if(t.includes('Scan failed')){msg.textContent='Scan failed. Try a photo below.';break}
 if(t.includes('Check this date')){stream.getTracks().forEach(x=>x.stop());
 document.body.innerHTML=new DOMParser().parseFromString(t,'text/html').body.innerHTML;return}
-if(n==10)msg.textContent='No date found. Try better light, or use a photo below.'}
+if(n==6)msg.textContent='No date found. Try better light, or use a photo below.'}
 stream.getTracks().forEach(x=>x.stop());$('view').style.display='none';go.disabled=false}
 </script>"""
 
@@ -267,9 +267,10 @@ def find_dates(text):
             before, last = line[last:m.start()], m.end()
             d, mon, y = m.groups()
             word = mon[0].isalpha()
-            if not d and not word and len(y) != 4:
-                continue
             words = KEYWORD.findall(before)          # the word closest to the date decides
+            expiry = bool(words) and words[-1].upper() in ("EXP", "USE", "BEST")
+            if not d and not word and len(y) != 4 and not expiry:  # 05/27 only counts after EXP
+                continue
             if words and words[-1].upper() not in ("EXP", "USE", "BEST"):
                 continue
             month = MONTHS.index(mon[:3].upper()) + 1 if word else int(mon)
@@ -285,9 +286,21 @@ def find_dates(text):
 def scan(photo, mode):
     try:
         import pytesseract
-        from PIL import Image, ImageOps
-        image = ImageOps.exif_transpose(Image.open(io.BytesIO(photo))).convert("L"); image.thumbnail((1600, 1600))
-        dates = find_dates(pytesseract.image_to_string(image))
+        from PIL import Image, ImageFilter, ImageOps
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(photo))).convert("L")
+        image.thumbnail((1600, 1600))
+        if image.width < 1600:  # small print reads better when enlarged
+            scale = min(2, 1600 / image.width)
+            image = image.resize((int(image.width * scale), int(image.height * scale)), Image.LANCZOS)
+        image = ImageOps.autocontrast(image, cutoff=1)
+        # try a few versions and stop at the first one that gives a date
+        tries = ((lambda: image, 3), (lambda: image, 11),
+                 (lambda: image.filter(ImageFilter.MinFilter(5)), 6),  # joins dotted print
+                 (lambda: ImageOps.invert(image), 11))                 # light text on dark packs
+        for version, layout_mode in tries:
+            dates = find_dates(pytesseract.image_to_string(version(), config=f"--psm {layout_mode}"))
+            if dates:
+                break
     except Exception as err:
         return card("Scan failed: " + escape(str(err)))
     if not dates:
