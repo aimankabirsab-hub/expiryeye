@@ -1,6 +1,6 @@
 """ExpiryEye web app. Run: python expiryeye_web.py  then open http://localhost:8000
-Photo scanning: pip install pytesseract pillow  (+ install Tesseract OCR)"""
-import calendar, io, json, os, re, secrets, threading
+Photo scanning: set the GEMINI_API_KEY environment variable."""
+import base64, calendar, json, os, re, secrets, threading, urllib.request
 from datetime import date
 from email import policy
 from email.parser import BytesParser
@@ -149,98 +149,33 @@ def edit_page(data, q):
     return ("<h1>Edit product</h1>" + product_form("edit", p, "Save changes", hidden)
             + button("delete", "Delete this product", "red", "Delete this product?", id=p["id"]))
 
-LIVE = """<div class="card"><b>&#127909; Live scanner</b><p>Hold the expiry date inside the box.</p>
-<div id="view" style="position:relative;display:none"><video id="cam" autoplay playsinline muted style="width:100%;display:block;border-radius:10px"></video>
-<div style="position:absolute;left:5%;width:90%;top:35%;height:30%;border:3px solid #16a34a;border-radius:10px"></div></div>
-<p id="msg"></p><button type="button" class="wide" id="go" onclick="live()">Start camera</button></div>
+SCAN_UI = """<div style="display:flex;gap:8px">
+<button type="button" class="wide" id="t_first" onclick="tab('first')">Find use-first product</button>
+<button type="button" class="wide light" id="t_one" onclick="tab('one')">Scan one date</button></div>
+<div class="card"><p id="help">Line up 2 or more products with the expiry labels facing the camera.</p>
+<label class="btn" style="display:block;text-align:center">&#128247; Take or upload a photo<input type="file" id="pic" accept="image/*" hidden onchange="send(this)"></label>
+<p id="msg"></p></div><div id="out"></div>
 <script>
-async function live(){
-const $=i=>document.getElementById(i),cam=$('cam'),msg=$('msg'),go=$('go');
-let stream;go.disabled=true;
-try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}}})}
-catch(e){msg.textContent='Camera not available. Allow camera access, or use a photo below.';go.disabled=false;return}
-cam.srcObject=stream;$('view').style.display='block';await cam.play();
-for(let n=1;n<=6&&cam.isConnected;n++){
-msg.textContent='Hold steady... reading (try '+n+' of 6)';
-await new Promise(r=>setTimeout(r,1500));
-const w=cam.videoWidth*.9,h=cam.videoHeight*.3,c=document.createElement('canvas');
-c.width=Math.min(w,1200);c.height=h*c.width/w;
-c.getContext('2d').drawImage(cam,cam.videoWidth*.05,cam.videoHeight*.35,w,h,0,0,c.width,c.height);
-const f=new FormData();f.append('mode','one');
-f.append('photo',await new Promise(r=>c.toBlob(r,'image/jpeg',.9)),'frame.jpg');
-let t;try{const res=await fetch('/scan',{method:'POST',body:f});if(!res.ok)throw 0;t=await res.text()}catch(e){msg.textContent='Server is busy. Try again.';break}
-if(t.includes('Scan failed')){msg.textContent='Scan failed. Try a photo below.';break}
-if(t.includes('Check this date')){stream.getTracks().forEach(x=>x.stop());
-document.body.innerHTML=new DOMParser().parseFromString(t,'text/html').body.innerHTML;return}
-if(n==6)msg.textContent='No date found. Try better light, or use a photo below.'}
-stream.getTracks().forEach(x=>x.stop());$('view').style.display='none';go.disabled=false}
+let mode='first';
+function tab(m){mode=m;for(const k of ['first','one'])document.getElementById('t_'+k).classList.toggle('light',k!=m);
+document.getElementById('help').textContent=m=='one'?'Take a close, clear photo of one expiry date.':'Line up 2 or more products with the expiry labels facing the camera.';
+document.getElementById('out').innerHTML=''}
+async function send(input){
+const file=input.files[0];if(!file)return;
+const msg=document.getElementById('msg'),out=document.getElementById('out');
+out.innerHTML='';msg.textContent='Reading dates...';input.disabled=true;
+try{const img=await createImageBitmap(file),k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
+c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+const f=new FormData();f.append('mode',mode);f.append('photo',await new Promise(r=>c.toBlob(r,'image/jpeg',.85)),'p.jpg');
+const res=await fetch('/scan',{method:'POST',body:f});
+out.innerHTML=new DOMParser().parseFromString(await res.text(),'text/html').getElementById('res').innerHTML;msg.textContent=''}
+catch(e){msg.textContent='Could not scan. Please try again.'}
+input.disabled=false;input.value=''}
 </script>"""
 
 
 def scan_page(data, q):
-    modes = (("first", "Find use-first product", "Line up 2 or more products with the expiry labels facing the camera."),
-             ("one", "Scan one date", "Take a close, clear photo of one expiry date."))
-    return "<h1>Scan Products</h1>" + LIVE + "".join(
-        card(f"<b>&#128247; {title}</b><p>{help_}</p><form method='post' action='/scan' enctype='multipart/form-data'>"
-             f"<input type='hidden' name='mode' value='{mode}'>"
-             "<input type='file' name='photo' accept='image/*' required><button class='wide'>Scan</button></form>")
-        for mode, title, help_ in modes)
-
-def history(data, q):
-    return "<h1>History</h1><p>Every item you used up or threw away.</p>" + ("".join(
-        card(f"<b>{escape(x['name'])}</b> x {x['qty']}<br>{x['type']} &middot; {nice(x['date'])}")
-        for x in reversed(data["log"])) or card("Nothing here yet."))
-
-def reports(data, q):
-    total, months = {"Consumed": 0, "Wasted": 0}, {}
-    for x in data["log"]:
-        total[x["type"]] += x["qty"]
-        months.setdefault(x["date"][:7], {"Consumed": 0, "Wasted": 0})[x["type"]] += x["qty"]
-    u, w = total["Consumed"], total["Wasted"]
-    rate = round(100 * u / (u + w)) if u + w else 0
-    boxes = "".join(card(f"<h2>{n}</h2><small>{t}</small>") for n, t in ((u, "Items used"), (w, "Items wasted"), (f"{rate}%", "Used in time")))
-    rows = "".join(f"<p>{m}: used {v['Consumed']}, wasted {v['Wasted']}</p>" for m, v in sorted(months.items()))
-    return f"<h1>Reports</h1><div class='grid three'>{boxes}</div>" + card("<b>Monthly summary</b>" + (rows or "<p>No activity yet.</p>"))
-
-def settings(data, q):
-    allow = ("<p>Allow browser notifications for reminders. "
-             "<button type='button' class='light' onclick=\"window.Notification?Notification.requestPermission().then(r=>alert('Notifications: '+r)):alert('Not supported in this browser')\">Allow</button><br>"
-             "<small>Reminders appear only while the app is open.</small></p>")
-    return ("<h1>Settings</h1><form method='post' action='/settings' class='card'>"
-            f"<label>\"Expiring soon\" means within (days)<input name='days' type='number' min='1' value='{data['days']}' required></label>"
-            f"<label class='row'>Show reminder notifications<input class='switch' type='checkbox' name='remind' {'checked' if data['remind'] else ''}></label>"
-            f"{allow}<button class='wide'>Save settings</button></form>"
-            + card("<b>&#128241; Your data</b><p>Saved separately for this browser. No account is needed. "
-                   "It is not synced to other phones, and clearing browser data will lose access to it.</p>"
-                   + button("erase", "Erase all data", "red", "Erase everything?")))
-
-PAGES = {"/": home, "/inventory": inventory, "/add": add_page, "/edit": edit_page,
-         "/scan": scan_page, "/history": history, "/reports": reports, "/settings": settings}
-
-CSS = """*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#f4faf5;color:#10261a;max-width:480px;margin:auto;padding:0 14px 90px}
-header{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:20px;font-weight:bold}
-header a{text-decoration:none;color:#10261a}.logo{background:#16a34a;color:#fff;border-radius:10px;padding:4px 8px}.green{color:#16a34a}
-h1{font-size:24px;margin:8px 0}h2{margin:4px 0}
-.card{display:block;background:#fff;border:1px solid #dcebdf;border-radius:16px;padding:14px;margin:8px 0;overflow-wrap:anywhere}
-.first{border:2px solid #c62828}.warn{background:#fff6e6;border-color:#f0c778}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid .card{margin:0}.three{grid-template-columns:1fr 1fr 1fr}
-input,select{width:100%;padding:11px;margin:4px 0 8px;border:1px solid #cfe0d3;border-radius:10px;font-size:16px}
-button,.btn{background:#16a34a;color:#fff;border:1px solid #16a34a;border-radius:10px;padding:9px 12px;margin:3px 0;font-size:14px;display:inline-block;text-decoration:none}
-.light{background:#fff;color:#16a34a}.red{background:#fff;color:#c62828;border-color:#c62828}.wide{width:100%}.in{display:inline}
-.badge{display:inline-block;border-radius:20px;padding:2px 9px;font-size:11px;font-weight:bold;color:#fff;margin-bottom:6px}
-.badge.use,.badge.Expired{background:#c62828}.badge.Expiring{background:#c56a00}.badge.Safe{background:#16a34a}
-.Expired-text{color:#c62828}.Expiring-text{color:#c56a00}.Safe-text{color:#16a34a}
-.chip{display:inline-block;border:1px solid #cfe0d3;background:#fff;border-radius:20px;padding:7px 12px;margin:3px;color:#10261a;text-decoration:none;font-size:14px}
-.chip.on{background:#16a34a;color:#fff}.row{display:flex;justify-content:space-between;align-items:center}
-.switch{appearance:none;width:44px;height:24px;border-radius:20px;background:#bbb;padding:0;position:relative}
-.switch:checked{background:#16a34a}.switch:after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff}
-.switch:checked:after{left:22px}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ddd}
-nav a{flex:1;text-align:center;padding:8px 0;color:#667;text-decoration:none;font-size:12px}nav a b{display:block;font-size:20px}nav a.on{color:#16a34a}"""
-
-SCRIPT = """const d=document.getElementById('due');
-if(d&&window.Notification&&Notification.permission==='granted'&&!sessionStorage.getItem('told')){
-try{new Notification('ExpiryEye reminder',{body:d.textContent});sessionStorage.setItem('told','1')}catch(e){}}"""
+    return "<h1>Scan Products</h1>" + SCAN_UI
 
 def layout(body, path="/"):
     tabs = (("/", "&#8962;", "Home"), ("/inventory", "&#9638;", "Inventory"), ("/scan", "&#8862;", "Scan"),
@@ -251,75 +186,65 @@ def layout(body, path="/"):
             f"<a href='/settings'>&#9881;</a></header>{body}<nav>{nav}</nav><script>{SCRIPT}</script>")
 
 
-# ---------- photo scanning ----------
-MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()
-SEP = r"(?:\s*[./-]\s*|\s+|(?<=\d)(?=[A-Z])|(?<=[A-Z])(?=\d))"
-DATE = re.compile(r"(?<!\d)(?<!\d[./-])(?:(\d{1,2})%s)?(\d{1,2}|(?:%s)[A-Z]*)%s(20\d\d|\d\d)(?![./-]?\d)" % (SEP, "|".join(MONTHS), SEP), re.I)
-YMD = re.compile(r"(?<!\d)(20\d\d)([./-])(\d\d)\2(\d\d)(?!\d)")     # 2026-05-12
-KEYWORD = re.compile(r"MFG|MFD|PKD|PACKED|MANUFACTURED|EXP|USE|BEST", re.I)
+# ---------- photo scanning (Gemini) ----------
+PROMPT = """Find every product in the photo and read its EXPIRY date.
+Reply with a JSON list: {"name": short product description, "read": the date text exactly as printed,
+"expiry": "YYYY-MM-DD" or "", "box": [ymin, xmin, ymax, xmax] scaled 0-1000 around the product}.
+Dates are day/month/year. Month and year only means the last day of that month.
+Ignore manufacturing and packing dates. If two dates are printed, the later one is usually the expiry.
+If only a shelf life is printed (e.g. best before 24 months), add it to the manufacturing date.
+Never guess unreadable digits: use "" for expiry."""
 
-def find_dates(text):
-    found, previous = [], ""
-    for line in filter(None, map(str.strip, text.splitlines())):
-        line = YMD.sub(r"\4/\3/\1", line)
-        last = 0
-        for m in DATE.finditer(line):
-            before, last = line[last:m.start()], m.end()
-            d, mon, y = m.groups()
-            word = mon[0].isalpha()
-            words = KEYWORD.findall(before)          # the word closest to the date decides
-            expiry = bool(words) and words[-1].upper() in ("EXP", "USE", "BEST")
-            if not d and not word and len(y) != 4 and not expiry:  # 05/27 only counts after EXP
-                continue
-            if words and words[-1].upper() not in ("EXP", "USE", "BEST"):
-                continue
-            month = MONTHS.index(mon[:3].upper()) + 1 if word else int(mon)
-            year = int(y) + (2000 if len(y) == 2 else 0)
-            try:
-                day = int(d) if d else calendar.monthrange(year, month)[1]
-                found.append((date(year, month, day).isoformat(), f"{previous} {line}".strip()[:60]))
-            except ValueError:
-                pass
-        previous = line
-    return sorted(found)
+def ask_gemini(photo):
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    body = {"contents": [{"parts": [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(photo).decode()}},
+                                    {"text": PROMPT}]}],
+            "generationConfig": {"responseMimeType": "application/json"}}
+    req = urllib.request.Request(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        json.dumps(body).encode(),
+        {"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"].strip()})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        reply = json.load(r)
+    return json.loads(reply["candidates"][0]["content"]["parts"][0]["text"])
 
 def scan(photo, mode):
+    wrap = lambda html: f'<div id="res">{html}</div>'
     try:
-        import pytesseract
-        from PIL import Image, ImageFilter, ImageOps
-        image = ImageOps.exif_transpose(Image.open(io.BytesIO(photo))).convert("L")
-        image.thumbnail((1600, 1600))
-        if image.width < 1600:  # small print reads better when enlarged
-            scale = min(2, 1600 / image.width)
-            image = image.resize((int(image.width * scale), int(image.height * scale)), Image.LANCZOS)
-        image = ImageOps.autocontrast(image, cutoff=1)
-        # try a few versions and stop at the first one that gives a date
-        tries = ((lambda: image, 3), (lambda: image, 11),
-                 (lambda: image.filter(ImageFilter.MinFilter(5)), 6),  # joins dotted print
-                 (lambda: ImageOps.invert(image), 11))                 # light text on dark packs
-        for version, layout_mode in tries:
-            dates = find_dates(pytesseract.image_to_string(version(), config=f"--psm {layout_mode}"))
-            if dates:
-                break
+        items = ask_gemini(photo)
+        for p in items:
+            try:
+                p["expiry"] = date.fromisoformat(p.get("expiry", "")).isoformat()
+            except (ValueError, TypeError):
+                p["expiry"] = ""
     except Exception as err:
-        return card("Scan failed: " + escape(str(err)))
-    if not dates:
-        return card("No date found. Try a closer photo, or <a href='/add'>type it in</a>.")
+        detail = f"{err} {err.read().decode(errors='replace')[:300]}" if hasattr(err, "read") else repr(err)
+        print("Scan error:", detail, flush=True)
+        return wrap(card("Scan failed: " + escape(detail)))
+    if not items:
+        return wrap(card("No product or date found. Try a closer, brighter photo."))
     if mode == "one":
-        return card("Check this date against the package.") + add_page(None, {"expiry": dates[0][0]})
-    out = "<h1>Use in this order</h1>"
-    number = 0
-    for d, label in dates:
-        gone = date.fromisoformat(d) < date.today()
-        if gone:
-            title = '<span class="badge Expired">Expired</span>'
-        else:
-            number += 1
-            title = '<span class="badge use">Use first</span>' if number == 1 else f"<b>{number}.</b>"
-        link = escape(urlencode({"expiry": d}))
-        out += card(f"{title}<br><b>{nice(d)}</b><br>{escape(label)}<br><a class='btn light' href='/add?{link}'>Add this</a>",
-                    "first" if number == 1 and not gone else "")
-    return out + card("Check every date against the package labels.")
+        items = sorted(items, key=lambda p: not p["expiry"])[:1]
+    items.sort(key=lambda p: p["expiry"] or "9999")
+    today = date.today().isoformat()
+    first = next((p for p in items if p["expiry"] >= today), None)
+    boxes, rows = "", ""
+    for i, p in enumerate(items):
+        tag = "USE FIRST" if p is first else "EXPIRED" if p["expiry"] and p["expiry"] < today else ""
+        color = "#be123c" if tag else "#16a34a"
+        name = escape(str(p.get("name", "")))
+        try:
+            y1, x1, y2, x2 = [max(0, min(1000, float(v))) / 10 for v in p["box"]]
+            boxes += (f'<div style="position:absolute;left:{x1}%;top:{y1}%;width:{x2-x1}%;height:{y2-y1}%;border:3px solid {color}">'
+                      f'<span style="background:{color};color:#fff;font-size:12px;padding:2px">{i+1} {tag}</span></div>')
+        except (KeyError, ValueError, TypeError):
+            pass
+        rows += card(f'<b style="color:{color}">{i+1}. {tag}</b><br>Read: {escape(str(p.get("read", "")))}'
+                     f'<p>Product name<input name="name{i}" value="{name}" required></p>'
+                     f'<p>Check the expiry date<input type="date" name="expiry{i}" value="{p["expiry"]}" required></p>')
+    picture = (f'<div style="position:relative"><img style="width:100%;display:block" '
+               f'src="data:image/jpeg;base64,{base64.b64encode(photo).decode()}">{boxes}</div>')
+    return wrap(picture + f'<form method="post" action="/addall">{rows}<button class="wide">Add {len(items)} to inventory</button></form>')
 
 
 # ---------- actions ----------
@@ -337,6 +262,14 @@ def act(path, form, data):
         new = read_product(form)
         data["items"].append({"id": data["next"], "total": new["qty"], **new})
         data["next"] += 1
+    elif path == "/addall":
+        new, i = [], 0
+        while f"name{i}" in form:
+            new.append(read_product({"name": form[f"name{i}"], "qty": "1", "expiry": form[f"expiry{i}"]}))
+            i += 1
+        for item_ in new:
+            data["items"].append({"id": data["next"], "total": 1, **item_})
+            data["next"] += 1
     elif path == "/edit" and p:
         new = read_product(form)
         p["total"] = max(new["qty"], p.get("total", p["qty"]))
