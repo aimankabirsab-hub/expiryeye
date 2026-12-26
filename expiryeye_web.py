@@ -153,24 +153,39 @@ SCAN_UI = """<div style="display:flex;gap:8px">
 <button type="button" class="wide" id="t_first" onclick="tab('first')">Find use-first product</button>
 <button type="button" class="wide light" id="t_one" onclick="tab('one')">Scan one date</button></div>
 <div class="card"><p id="help">Line up 2 or more products with the expiry labels facing the camera.</p>
-<label class="btn" style="display:block;text-align:center">&#128247; Take or upload a photo<input type="file" id="pic" accept="image/*" hidden onchange="send(this)"></label>
+<label class="btn" style="display:block;text-align:center">&#128247; Take or upload a photo<input type="file" id="pic" accept="image/*" hidden onchange="pick(this)"></label>
+<p><button type="button" class="wide" onclick="openCam()">&#127909; Live camera</button></p>
+<div id="view" style="display:none"><video id="cam" autoplay playsinline muted style="width:100%;border-radius:10px"></video>
+<button type="button" class="wide" onclick="snap()">Capture</button>
+<p><button type="button" class="wide light" onclick="closeCam()">Close camera</button></p></div>
 <p id="msg"></p></div><div id="out"></div>
 <script>
 let mode='first';
 function tab(m){mode=m;for(const k of ['first','one'])document.getElementById('t_'+k).classList.toggle('light',k!=m);
 document.getElementById('help').textContent=m=='one'?'Take a close, clear photo of one expiry date.':'Line up 2 or more products with the expiry labels facing the camera.';
 document.getElementById('out').innerHTML=''}
-async function send(input){
-const file=input.files[0];if(!file)return;
+let stream,busy=false;
+async function openCam(){const msg=document.getElementById('msg'),cam=document.getElementById('cam');
+closeCam();try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
+cam.srcObject=stream;document.getElementById('view').style.display='block';await cam.play();msg.textContent='Hold steady, then tap Capture.';
+document.getElementById('out').innerHTML=''}
+catch(e){msg.textContent='Camera not available. Allow camera access, or upload a photo.'}}
+function closeCam(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;document.getElementById('view').style.display='none'}
+function snap(){const cam=document.getElementById('cam');if(!cam.videoWidth)return;
+const c=document.createElement('canvas');c.width=cam.videoWidth;c.height=cam.videoHeight;c.getContext('2d').drawImage(cam,0,0);
+c.toBlob(b=>{closeCam();send(b)},'image/jpeg',.92)}
+async function pick(input){const file=input.files[0];input.value='';if(file){closeCam();send(file)}}
+async function send(file){
+if(busy)return;
 const msg=document.getElementById('msg'),out=document.getElementById('out');
-out.innerHTML='';msg.textContent='Reading dates...';input.disabled=true;
+out.innerHTML='';msg.textContent='Reading dates...';busy=true;
 try{const img=await createImageBitmap(file),k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
 c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
 const f=new FormData();f.append('mode',mode);f.append('photo',await new Promise(r=>c.toBlob(r,'image/jpeg',.85)),'p.jpg');
 const res=await fetch('/scan',{method:'POST',body:f});
 out.innerHTML=new DOMParser().parseFromString(await res.text(),'text/html').getElementById('res').innerHTML;msg.textContent=''}
 catch(e){msg.textContent='Could not scan. Please try again.'}
-input.disabled=false;input.value=''}
+busy=false}
 </script>"""
 
 
