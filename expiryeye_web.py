@@ -258,7 +258,7 @@ def scan(photo, mode):
     try:
         import pytesseract
         from PIL import Image, ImageOps
-        image = ImageOps.exif_transpose(Image.open(io.BytesIO(photo))).convert("L")
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(photo))).convert("L"); image.thumbnail((1600, 1600))
         dates = find_dates(pytesseract.image_to_string(image))
     except Exception as err:
         return card("Scan failed: " + escape(str(err)))
