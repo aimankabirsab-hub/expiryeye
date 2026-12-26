@@ -79,15 +79,40 @@ def item(p, data, actions=False, first=False):
             body += button("done", "&#10003; Consumed", id=i, type="Consumed")
     return card(body, "first" if first else "")
 
+CATS = ("Other products", "Food and groceries", "Beverages", "Personal care and cosmetics",
+        "Household cleaning products", "Baby products", "Medicines and first-aid supplies", "Supplements")
+
+UNITS = """<label><input type="checkbox" name="separate" style="width:auto" onchange="units(this.form)"> Each unit has a different expiry date</label>
+<div class="units"></div><script>
+function units(f){const on=f.separate.checked,box=f.querySelector('.units'),old=[...box.querySelectorAll('input')].map(i=>i.value);
+f.expiry.required=!on;f.expiry.closest('label').style.display=on?'none':'';box.innerHTML='';
+if(on)for(let i=0;i<Math.min(+f.qty.value||0,100);i++){const l=document.createElement('label');
+l.innerHTML='Unit '+(i+1)+' expiry<input type="date" name="unit'+i+'" required>';l.querySelector('input').value=old[i]||'';box.appendChild(l)}}
+document.addEventListener('input',e=>{if(e.target.name=='qty'&&e.target.form.separate&&e.target.form.separate.checked)units(e.target.form)})
+</script>"""
+
+def next_batch(items, name):
+    used = [int(p["batch"][1:]) for p in items if p["name"].lower() == name.lower()
+            and re.fullmatch(r"B\d+", p.get("batch", ""))]
+    return f"B{max(used, default=0) + 1}"
+
+def usefirst_page(data, q):
+    rows = "".join(f"<h3>{n}</h3>" + item(p, data, True, n == 1) for n, p in enumerate(use_order(data["items"]), 1))
+    return ("<h1>Use-First Priority</h1><p>Earliest expiry is at the top. Use from the top down.</p>"
+            + (rows or card("Nothing to use yet. Add a product.")))
+
 def product_form(action, values, label, hidden=""):
+    current = values.get("cat") or CATS[0]
+    options = "".join(f"<option {'selected' if c == current else ''}>{escape(c)}</option>"
+                      for c in (CATS if current in CATS else (current,) + CATS))
     v = lambda key: escape(str(values.get(key, "")))
     return (f"<form method='post' action='/{action}' class='card'>{hidden}"
             f"<label>Product name<input name='name' value='{v('name')}' required></label>"
-            f"<label>Category<input name='cat' value='{v('cat')}' placeholder='Food, Medicine, Cosmetics...'></label>"
-            f"<label>Batch number (optional)<input name='batch' value='{v('batch')}'></label>"
+            f"<label>Category<select name='cat'>{options}</select></label>"
+            f"<label>Batch number (optional)<input name='batch' value='{v('batch')}' placeholder='Auto: B1, B2...'></label>"
             f"<label>Quantity<input name='qty' type='number' min='1' value='{v('qty') or 1}' required></label>"
             f"<label>Expiry date<input name='expiry' type='date' value='{v('expiry')}' required></label>"
-            f"<button class='wide'>{label}</button></form>")
+            + (UNITS if action == "add" else "") + f"<button class='wide'>{label}</button></form>")
 
 
 # ---------- pages ----------
@@ -108,8 +133,8 @@ def home(data, q):
     else:
         top, rest = card("Nothing to use yet. Add a product."), ""
     return (f"<small>Welcome back &#128075;</small><h1>Expiry Overview</h1>{alert}{top}<div class='grid'>{cards}</div>"
-            "<a class='btn' href='/add'>+ Add product</a> <a class='btn light' href='/scan'>Scan products</a>"
-            + (f"<h3>Next in line <a href='/inventory'>See all</a></h3>{rest}" if rest else ""))
+            "<a class='btn' href='/add'>+ Add product</a> <a class='btn light' href='/scan'>Scan products</a> <a class='btn light' href='/usefirst'>Use-first list</a>"
+            + (f"<h3>Next in line</h3>{rest}" if rest else ""))
 
 def inventory(data, q):
     search, state, cat = q.get("q", ""), q.get("state", "All"), q.get("cat", "")
@@ -220,7 +245,7 @@ def settings(data, q):
                    "It is not synced to other phones, and clearing browser data will lose access to it.</p>"
                    + button("erase", "Erase all data", "red", "Erase everything?")))
 
-PAGES = {"/": home, "/inventory": inventory, "/add": add_page, "/edit": edit_page,
+PAGES = {"/usefirst": usefirst_page, "/": home, "/inventory": inventory, "/add": add_page, "/edit": edit_page,
          "/scan": scan_page, "/history": history, "/reports": reports, "/settings": settings}
 
 CSS = """*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#f4faf5;color:#10261a;max-width:480px;margin:auto;padding:0 14px 90px}
@@ -330,15 +355,24 @@ def read_product(form):
 def act(path, form, data):
     p = next((p for p in data["items"] if str(p["id"]) == form.get("id")), None)
     if path == "/add":
-        new = read_product(form)
-        data["items"].append({"id": data["next"], "total": new["qty"], **new})
-        data["next"] += 1
+        if "separate" in form:
+            count = int(form["qty"])
+            if not 1 <= count <= 100:
+                raise ValueError
+            new = [read_product({**form, "qty": "1", "expiry": form[f"unit{i}"]}) for i in range(count)]
+        else:
+            new = [read_product(form)]
+        for n in new:
+            n["batch"] = n["batch"] if n["batch"] and len(new) == 1 else next_batch(data["items"], n["name"])
+            data["items"].append({"id": data["next"], "total": n["qty"], **n})
+            data["next"] += 1
     elif path == "/addall":
         new, i = [], 0
         while f"name{i}" in form:
             new.append(read_product({"name": form[f"name{i}"], "qty": "1", "expiry": form[f"expiry{i}"]}))
             i += 1
         for item_ in new:
+            item_["batch"] = next_batch(data["items"], item_["name"])
             data["items"].append({"id": data["next"], "total": 1, **item_})
             data["next"] += 1
     elif path == "/edit" and p:
