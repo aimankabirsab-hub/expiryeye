@@ -177,6 +177,62 @@ input.disabled=false;input.value=''}
 def scan_page(data, q):
     return "<h1>Scan Products</h1>" + SCAN_UI
 
+def history(data, q):
+    return "<h1>History</h1><p>Every item you used up or threw away.</p>" + ("".join(
+        card(f"<b>{escape(x['name'])}</b> x {x['qty']}<br>{x['type']} &middot; {nice(x['date'])}")
+        for x in reversed(data["log"])) or card("Nothing here yet."))
+
+def reports(data, q):
+    total, months = {"Consumed": 0, "Wasted": 0}, {}
+    for x in data["log"]:
+        total[x["type"]] += x["qty"]
+        months.setdefault(x["date"][:7], {"Consumed": 0, "Wasted": 0})[x["type"]] += x["qty"]
+    u, w = total["Consumed"], total["Wasted"]
+    rate = round(100 * u / (u + w)) if u + w else 0
+    boxes = "".join(card(f"<h2>{n}</h2><small>{t}</small>") for n, t in ((u, "Items used"), (w, "Items wasted"), (f"{rate}%", "Used in time")))
+    rows = "".join(f"<p>{m}: used {v['Consumed']}, wasted {v['Wasted']}</p>" for m, v in sorted(months.items()))
+    return f"<h1>Reports</h1><div class='grid three'>{boxes}</div>" + card("<b>Monthly summary</b>" + (rows or "<p>No activity yet.</p>"))
+
+def settings(data, q):
+    allow = ("<p>Allow browser notifications for reminders. "
+             "<button type='button' class='light' onclick=\"window.Notification?Notification.requestPermission().then(r=>alert('Notifications: '+r)):alert('Not supported in this browser')\">Allow</button><br>"
+             "<small>Reminders appear only while the app is open.</small></p>")
+    return ("<h1>Settings</h1><form method='post' action='/settings' class='card'>"
+            f"<label>\"Expiring soon\" means within (days)<input name='days' type='number' min='1' value='{data['days']}' required></label>"
+            f"<label class='row'>Show reminder notifications<input class='switch' type='checkbox' name='remind' {'checked' if data['remind'] else ''}></label>"
+            f"{allow}<button class='wide'>Save settings</button></form>"
+            + card("<b>&#128241; Your data</b><p>Saved separately for this browser. No account is needed. "
+                   "It is not synced to other phones, and clearing browser data will lose access to it.</p>"
+                   + button("erase", "Erase all data", "red", "Erase everything?")))
+
+PAGES = {"/": home, "/inventory": inventory, "/add": add_page, "/edit": edit_page,
+         "/scan": scan_page, "/history": history, "/reports": reports, "/settings": settings}
+
+CSS = """*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#f4faf5;color:#10261a;max-width:480px;margin:auto;padding:0 14px 90px}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:20px;font-weight:bold}
+header a{text-decoration:none;color:#10261a}.logo{background:#16a34a;color:#fff;border-radius:10px;padding:4px 8px}.green{color:#16a34a}
+h1{font-size:24px;margin:8px 0}h2{margin:4px 0}
+.card{display:block;background:#fff;border:1px solid #dcebdf;border-radius:16px;padding:14px;margin:8px 0;overflow-wrap:anywhere}
+.first{border:2px solid #c62828}.warn{background:#fff6e6;border-color:#f0c778}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid .card{margin:0}.three{grid-template-columns:1fr 1fr 1fr}
+input,select{width:100%;padding:11px;margin:4px 0 8px;border:1px solid #cfe0d3;border-radius:10px;font-size:16px}
+button,.btn{background:#16a34a;color:#fff;border:1px solid #16a34a;border-radius:10px;padding:9px 12px;margin:3px 0;font-size:14px;display:inline-block;text-decoration:none}
+.light{background:#fff;color:#16a34a}.red{background:#fff;color:#c62828;border-color:#c62828}.wide{width:100%}.in{display:inline}
+.badge{display:inline-block;border-radius:20px;padding:2px 9px;font-size:11px;font-weight:bold;color:#fff;margin-bottom:6px}
+.badge.use,.badge.Expired{background:#c62828}.badge.Expiring{background:#c56a00}.badge.Safe{background:#16a34a}
+.Expired-text{color:#c62828}.Expiring-text{color:#c56a00}.Safe-text{color:#16a34a}
+.chip{display:inline-block;border:1px solid #cfe0d3;background:#fff;border-radius:20px;padding:7px 12px;margin:3px;color:#10261a;text-decoration:none;font-size:14px}
+.chip.on{background:#16a34a;color:#fff}.row{display:flex;justify-content:space-between;align-items:center}
+.switch{appearance:none;width:44px;height:24px;border-radius:20px;background:#bbb;padding:0;position:relative}
+.switch:checked{background:#16a34a}.switch:after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff}
+.switch:checked:after{left:22px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ddd}
+nav a{flex:1;text-align:center;padding:8px 0;color:#667;text-decoration:none;font-size:12px}nav a b{display:block;font-size:20px}nav a.on{color:#16a34a}"""
+
+SCRIPT = """const d=document.getElementById('due');
+if(d&&window.Notification&&Notification.permission==='granted'&&!sessionStorage.getItem('told')){
+try{new Notification('ExpiryEye reminder',{body:d.textContent});sessionStorage.setItem('told','1')}catch(e){}}"""
+
 def layout(body, path="/"):
     tabs = (("/", "&#8962;", "Home"), ("/inventory", "&#9638;", "Inventory"), ("/scan", "&#8862;", "Scan"),
             ("/history", "&#8634;", "History"), ("/reports", "&#9783;", "Reports"))
