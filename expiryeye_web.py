@@ -149,10 +149,38 @@ def edit_page(data, q):
     return ("<h1>Edit product</h1>" + product_form("edit", p, "Save changes", hidden)
             + button("delete", "Delete this product", "red", "Delete this product?", id=p["id"]))
 
+LIVE = """<div class="card"><b>&#127909; Live scanner</b><p>Hold the expiry date inside the box.</p>
+<div id="view" style="position:relative;display:none"><video id="cam" autoplay playsinline muted style="width:100%;display:block;border-radius:10px"></video>
+<div style="position:absolute;left:5%;width:90%;top:35%;height:30%;border:3px solid #16a34a;border-radius:10px"></div></div>
+<p id="msg"></p><button type="button" class="wide" id="go" onclick="live()">Start camera</button></div>
+<script>
+async function live(){
+const $=i=>document.getElementById(i),cam=$('cam'),msg=$('msg'),go=$('go');
+let stream;go.disabled=true;
+try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}}})}
+catch(e){msg.textContent='Camera not available. Allow camera access, or use a photo below.';go.disabled=false;return}
+cam.srcObject=stream;$('view').style.display='block';await cam.play();
+for(let n=1;n<=10&&cam.isConnected;n++){
+msg.textContent='Hold steady... reading (try '+n+' of 10)';
+await new Promise(r=>setTimeout(r,1500));
+const w=cam.videoWidth*.9,h=cam.videoHeight*.3,c=document.createElement('canvas');
+c.width=Math.min(w,1200);c.height=h*c.width/w;
+c.getContext('2d').drawImage(cam,cam.videoWidth*.05,cam.videoHeight*.35,w,h,0,0,c.width,c.height);
+const f=new FormData();f.append('mode','one');
+f.append('photo',await new Promise(r=>c.toBlob(r,'image/jpeg',.9)),'frame.jpg');
+let t;try{const res=await fetch('/scan',{method:'POST',body:f});if(!res.ok)throw 0;t=await res.text()}catch(e){msg.textContent='Server is busy. Try again.';break}
+if(t.includes('Scan failed')){msg.textContent='Scan failed. Try a photo below.';break}
+if(t.includes('Check this date')){stream.getTracks().forEach(x=>x.stop());
+document.body.innerHTML=new DOMParser().parseFromString(t,'text/html').body.innerHTML;return}
+if(n==10)msg.textContent='No date found. Try better light, or use a photo below.'}
+stream.getTracks().forEach(x=>x.stop());$('view').style.display='none';go.disabled=false}
+</script>"""
+
+
 def scan_page(data, q):
     modes = (("first", "Find use-first product", "Line up 2 or more products with the expiry labels facing the camera."),
              ("one", "Scan one date", "Take a close, clear photo of one expiry date."))
-    return "<h1>Scan Products</h1>" + "".join(
+    return "<h1>Scan Products</h1>" + LIVE + "".join(
         card(f"<b>&#128247; {title}</b><p>{help_}</p><form method='post' action='/scan' enctype='multipart/form-data'>"
              f"<input type='hidden' name='mode' value='{mode}'>"
              "<input type='file' name='photo' accept='image/*' required><button class='wide'>Scan</button></form>")
