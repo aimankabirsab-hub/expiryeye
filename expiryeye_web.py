@@ -378,13 +378,23 @@ def ask_gemini(photo):
 def scan(photo, mode):
     wrap = lambda html: f'<div id="res">{html}</div>'
     try:
-        items = ask_gemini(photo)
+        try:
+            items = ask_gemini(photo)
+        except ValueError:            # garbled reply: try once more
+            items = ask_gemini(photo)
         for p in items:
             p["expiry"] = find_expiry(p)
     except Exception as err:
         detail = f"{err} {err.read().decode(errors='replace')[:300]}" if hasattr(err, "read") else repr(err)
         print("Scan error:", detail, flush=True)
-        return wrap(card("Scan failed: " + escape(detail)))
+        code = getattr(err, "code", 0)
+        if code == 429:
+            message = "Too many scans right now. Please wait a minute and try again."
+        elif isinstance(err, ValueError):
+            message = "Could not read the date. Take a closer, clearer photo and try again."
+        else:
+            message = "Scanning is not working right now. Please try again, or add the product by hand."
+        return wrap(card(message + " <p><a class='btn light' href='/add'>Add by hand</a></p>"))
     if not items:
         return wrap(card("No product or date found. Try a closer, brighter photo."))
     if mode == "one":
