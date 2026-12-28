@@ -1,7 +1,7 @@
 """ExpiryEye web app. Run: python expiryeye_web.py  then open http://localhost:8000
 Photo scanning: set the GEMINI_API_KEY environment variable."""
 import base64, calendar, json, os, re, secrets, threading, urllib.request
-from datetime import date
+from datetime import date, timedelta
 from email import policy
 from email.parser import BytesParser
 from html import escape
@@ -15,30 +15,57 @@ STATES = ("All", "Expired", "Expiring soon", "Safe")
 
 
 # ---------- data ----------
+# Each browser gets its own data file
 def data_file():
     return os.path.join(FOLDER, f"expiryeye_{user.id}.json")
 
+# Permanent online storage (Upstash). Without it, a local file is used
+def cloud(*command):
+    req = urllib.request.Request(os.environ["UPSTASH_REDIS_REST_URL"], json.dumps(command).encode(),
+                                 {"Authorization": "Bearer " + os.environ["UPSTASH_REDIS_REST_TOKEN"]})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.load(r)["result"]
+
+# Read saved products
 def load():
     data = {"items": [], "log": [], "days": 7, "remind": True, "next": 1}
-    if os.path.exists(data_file()):
+    if "UPSTASH_REDIS_REST_URL" in os.environ:
+        saved = cloud("GET", f"expiryeye:{user.id}")
+        data.update(json.loads(saved) if saved else {})
+    elif os.path.exists(data_file()):
         with open(data_file()) as f:
             data.update(json.load(f))
     return data
 
+# Save products
 def save(data):
-    with open(data_file(), "w") as f:
-        json.dump(data, f, indent=2)
+    if "UPSTASH_REDIS_REST_URL" in os.environ:
+        cloud("SET", f"expiryeye:{user.id}", json.dumps(data))
+    else:
+        with open(data_file(), "w") as f:
+            json.dump(data, f, indent=2)
 
+# Phone calendar link, so the phone reminds you even when the app is closed
+def calendar_link(p, data):
+    day = max(date.today(), date.fromisoformat(p["expiry"]) - timedelta(days=int(data["days"])))
+    query = urlencode({"action": "TEMPLATE", "text": f"Use soon: {p['name']} (expires {nice(p['expiry'])})",
+                       "dates": f"{day:%Y%m%d}/{day + timedelta(days=1):%Y%m%d}"})
+    return escape("https://calendar.google.com/calendar/render?" + query)
+
+# Expiry date minus today
 def days_left(p):
     return (date.fromisoformat(p["expiry"]) - date.today()).days
 
+# Expired, Expiring soon or Safe
 def status(p, data):
     n = days_left(p)
     return "Expired" if n < 0 else "Expiring soon" if n <= data["days"] else "Safe"
 
+# Show a date like 31 May 2028
 def nice(iso):
     return date.fromisoformat(iso).strftime("%d %b %Y")
 
+# Text such as "Expires in 5 days"
 def when(p):
     n = days_left(p)
     if n == 0:
@@ -46,20 +73,24 @@ def when(p):
     word = "day" if abs(n) == 1 else "days"
     return f"Expires in {n} {word}" if n > 0 else f"Expired {-n} {word} ago"
 
+# Sort products: earliest expiry first
 def use_order(items):
     """Products to use, most urgent first. Expired ones are left out."""
     return sorted((p for p in items if days_left(p) >= 0), key=lambda p: (p["expiry"], p["id"]))
 
 
 # ---------- page pieces ----------
+# A white box on the screen
 def card(body, extra=""):
     return f'<div class="card {extra}">{body}</div>'
 
+# A button that sends an action to the server
 def button(action, label, style="", ask="", **hidden):
     fields = "".join(f'<input type="hidden" name="{k}" value="{escape(str(v))}">' for k, v in hidden.items())
     confirm = f' onsubmit="return confirm(\'{ask}\')"' if ask else ""
     return f'<form method="post" action="/{action}" class="in"{confirm}>{fields}<button class="{style}">{label}</button></form>'
 
+# How one product looks
 def item(p, data, actions=False, first=False):
     s = status(p, data)
     badge = f'<span class="badge {s.split()[0]}">{s}</span>'
@@ -73,6 +104,8 @@ def item(p, data, actions=False, first=False):
         i = p["id"]
         body += (f"<br><a class='btn light' href='/edit?id={i}'>&#9998; Edit</a> "
                  f"<a class='btn light' href='/add?{escape(urlencode({'name': p['name'], 'cat': p['cat']}))}'>&#8801;+ Add batch</a> ")
+        if s != "Expired":
+            body += f"<a class='btn light' target='_blank' href='{calendar_link(p, data)}'>&#128276; Remind me</a> "
         if s == "Expired":
             body += button("done", "Wasted", "red", "Mark as wasted?", id=i, type="Wasted")
         else:
@@ -91,16 +124,19 @@ l.innerHTML='Unit '+(i+1)+' expiry<input type="date" name="unit'+i+'" required>'
 document.addEventListener('input',e=>{if(e.target.name=='qty'&&e.target.form.separate&&e.target.form.separate.checked)units(e.target.form)})
 </script>"""
 
+# Give the next batch number: B1, B2...
 def next_batch(items, name):
     used = [int(p["batch"][1:]) for p in items if p["name"].lower() == name.lower()
             and re.fullmatch(r"B\d+", p.get("batch", ""))]
     return f"B{max(used, default=0) + 1}"
 
+# Screen: Use-first list
 def usefirst_page(data, q):
     rows = "".join(f"<h3>{n}</h3>" + item(p, data, True, n == 1) for n, p in enumerate(use_order(data["items"]), 1))
     return ("<h1>Use-First Priority</h1><p>Earliest expiry is at the top. Use from the top down.</p>"
             + (rows or card("Nothing to use yet. Add a product.")))
 
+# Form to add or edit a product
 def product_form(action, values, label, hidden=""):
     current = values.get("cat") or CATS[0]
     options = "".join(f"<option {'selected' if c == current else ''}>{escape(c)}</option>"
@@ -116,6 +152,7 @@ def product_form(action, values, label, hidden=""):
 
 
 # ---------- pages ----------
+# Screen: Home
 def home(data, q):
     states = [status(p, data) for p in data["items"]]
     cards = card(f"<h2>{len(states)}</h2>Total products")
@@ -136,6 +173,7 @@ def home(data, q):
             "<a class='btn' href='/add'>+ Add product</a> <a class='btn light' href='/scan'>Scan products</a> <a class='btn light' href='/usefirst'>Use-first list</a>"
             + (f"<h3>Next in line</h3>{rest}" if rest else ""))
 
+# Screen: Inventory with search and filters
 def inventory(data, q):
     search, state, cat = q.get("q", ""), q.get("state", "All"), q.get("cat", "")
     cats = sorted({p["cat"] for p in data["items"] if p["cat"]})
@@ -163,9 +201,11 @@ def inventory(data, q):
             f"<select name='cat' onchange='this.form.submit()'>{options}</select><button>Search</button></form>"
             f"<div>{chips}</div>" + (out or card("No products to show")))
 
+# Screen: Add product
 def add_page(data, q):
     return "<h1>Add product</h1>" + product_form("add", q, "Save product")
 
+# Screen: Edit product
 def edit_page(data, q):
     p = next((p for p in data["items"] if str(p["id"]) == q.get("id")), None)
     if not p:
@@ -174,6 +214,7 @@ def edit_page(data, q):
     return ("<h1>Edit product</h1>" + product_form("edit", p, "Save changes", hidden)
             + button("delete", "Delete this product", "red", "Delete this product?", id=p["id"]))
 
+# FRONTEND: camera and photo upload (HTML + JavaScript)
 SCAN_UI = """<div style="display:flex;gap:8px">
 <button type="button" class="wide" id="t_first" onclick="tab('first')">Find use-first product</button>
 <button type="button" class="wide light" id="t_one" onclick="tab('one')">Scan one date</button></div>
@@ -204,7 +245,7 @@ async function send(file){
 if(busy)return;
 const msg=document.getElementById('msg'),out=document.getElementById('out');
 out.innerHTML='';msg.textContent='Reading dates...';busy=true;
-try{const img=await createImageBitmap(file),k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
+try{const img=await createImageBitmap(file),k=Math.min(1,2048/Math.max(img.width,img.height)),c=document.createElement('canvas');
 c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
 const f=new FormData();f.append('mode',mode);f.append('photo',await new Promise(r=>c.toBlob(r,'image/jpeg',.85)),'p.jpg');
 const res=await fetch('/scan',{method:'POST',body:f});
@@ -214,14 +255,17 @@ busy=false}
 </script>"""
 
 
+# Screen: Scan
 def scan_page(data, q):
     return "<h1>Scan Products</h1>" + SCAN_UI
 
+# Screen: History
 def history(data, q):
     return "<h1>History</h1><p>Every item you used up or threw away.</p>" + ("".join(
         card(f"<b>{escape(x['name'])}</b> x {x['qty']}<br>{x['type']} &middot; {nice(x['date'])}")
         for x in reversed(data["log"])) or card("Nothing here yet."))
 
+# Screen: Reports
 def reports(data, q):
     total, months = {"Consumed": 0, "Wasted": 0}, {}
     for x in data["log"]:
@@ -233,6 +277,7 @@ def reports(data, q):
     rows = "".join(f"<p>{m}: used {v['Consumed']}, wasted {v['Wasted']}</p>" for m, v in sorted(months.items()))
     return f"<h1>Reports</h1><div class='grid three'>{boxes}</div>" + card("<b>Monthly summary</b>" + (rows or "<p>No activity yet.</p>"))
 
+# Screen: Settings
 def settings(data, q):
     allow = ("<p>Allow browser notifications for reminders. "
              "<button type='button' class='light' onclick=\"window.Notification?Notification.requestPermission().then(r=>alert('Notifications: '+r)):alert('Not supported in this browser')\">Allow</button><br>"
@@ -248,6 +293,7 @@ def settings(data, q):
 PAGES = {"/usefirst": usefirst_page, "/": home, "/inventory": inventory, "/add": add_page, "/edit": edit_page,
          "/scan": scan_page, "/history": history, "/reports": reports, "/settings": settings}
 
+# FRONTEND: colours and design
 CSS = """*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#f4faf5;color:#10261a;max-width:480px;margin:auto;padding:0 14px 90px}
 header{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:20px;font-weight:bold}
 header a{text-decoration:none;color:#10261a}.logo{background:#16a34a;color:#fff;border-radius:10px;padding:4px 8px}.green{color:#16a34a}
@@ -273,6 +319,7 @@ SCRIPT = """const d=document.getElementById('due');
 if(d&&window.Notification&&Notification.permission==='granted'&&!sessionStorage.getItem('told')){
 try{new Notification('ExpiryEye reminder',{body:d.textContent});sessionStorage.setItem('told','1')}catch(e){}}"""
 
+# Top bar and bottom menu used on every screen
 def layout(body, path="/"):
     tabs = (("/", "&#8962;", "Home"), ("/inventory", "&#9638;", "Inventory"), ("/scan", "&#8862;", "Scan"),
             ("/history", "&#8634;", "History"), ("/reports", "&#9783;", "Reports"))
@@ -283,14 +330,37 @@ def layout(body, path="/"):
 
 
 # ---------- photo scanning (Gemini) ----------
-PROMPT = """Find every product in the photo and read its EXPIRY date.
-Reply with a JSON list: {"name": short product description, "read": the date text exactly as printed,
-"expiry": "YYYY-MM-DD" or "", "box": [ymin, xmin, ymax, xmax] scaled 0-1000 around the product}.
-Dates are day/month/year. Month and year only means the last day of that month.
-Ignore manufacturing and packing dates. If two dates are printed, the later one is usually the expiry.
-If only a shelf life is printed (e.g. best before 24 months), add it to the manufacturing date.
-Never guess unreadable digits: use "" for expiry."""
+PROMPT = """Find every product in the photo and read its date labels.
+Reply with a JSON list: {"name": short product description, "read": the date lines exactly as printed,
+"expiry": printed expiry date or "", "mfg": manufacturing or packing date or "",
+"months": shelf life in months from manufacture, or 0, "box": [ymin, xmin, ymax, xmax] scaled 0-1000}.
+Dates are printed day/month/year. Write them as YYYY-MM-DD, or YYYY-MM if no day is printed.
+Match each value with its label (Mfg, Pkd, Exp, Use before), even when labels and values are in separate columns.
+A date labelled Mfg or Pkd is never the expiry. "Use before 36 months from Mfg" means months = 36 and expiry = "".
+The open-jar symbol (such as 6M) means months after opening: ignore it.
+Never guess unreadable digits: use "" instead."""
 
+# Work out the expiry: use the printed date, else manufacturing date + shelf life
+def find_expiry(p):
+    def parts(text):
+        nums = [int(n) for n in str(text).split("-")]
+        return nums if len(nums) == 3 else nums + [0]
+    try:
+        if p.get("expiry"):
+            year, month, day = parts(p["expiry"])
+        else:
+            year, month, day = parts(p["mfg"])
+            months = int(p["months"])
+            if months <= 0:
+                return ""
+            year, month = divmod(year * 12 + month - 1 + months, 12)
+            month += 1
+        last = calendar.monthrange(year, month)[1]
+        return date(year, month, min(day or last, last)).isoformat()
+    except (KeyError, ValueError, TypeError):
+        return ""
+
+# Send the photo to the scanning service and get the dates
 def ask_gemini(photo):
     model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
     body = {"contents": [{"parts": [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(photo).decode()}},
@@ -304,15 +374,13 @@ def ask_gemini(photo):
         reply = json.load(r)
     return json.loads(reply["candidates"][0]["content"]["parts"][0]["text"])
 
+# Show the scanned dates so the user can check them
 def scan(photo, mode):
     wrap = lambda html: f'<div id="res">{html}</div>'
     try:
         items = ask_gemini(photo)
         for p in items:
-            try:
-                p["expiry"] = date.fromisoformat(p.get("expiry", "")).isoformat()
-            except (ValueError, TypeError):
-                p["expiry"] = ""
+            p["expiry"] = find_expiry(p)
     except Exception as err:
         detail = f"{err} {err.read().decode(errors='replace')[:300]}" if hasattr(err, "read") else repr(err)
         print("Scan error:", detail, flush=True)
@@ -344,6 +412,7 @@ def scan(photo, mode):
 
 
 # ---------- actions ----------
+# Check what the user typed
 def read_product(form):
     name, qty = form["name"].strip(), int(form["qty"])
     date.fromisoformat(form["expiry"])
@@ -352,6 +421,7 @@ def read_product(form):
     return {"name": name, "cat": form.get("cat", "").strip(), "batch": form.get("batch", "").strip(),
             "qty": qty, "expiry": form["expiry"]}
 
+# Add, edit, delete or mark a product
 def act(path, form, data):
     p = next((p for p in data["items"] if str(p["id"]) == form.get("id")), None)
     if path == "/add":
@@ -403,6 +473,7 @@ def act(path, form, data):
 
 
 # ---------- server ----------
+# The web server: receives requests and sends pages back
 class Handler(BaseHTTPRequestHandler):
     def identify(self):
         found = re.search(r"\buid=([0-9a-f]{32})\b", self.headers.get("Cookie", ""))
