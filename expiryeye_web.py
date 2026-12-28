@@ -331,7 +331,9 @@ def layout(body, path="/"):
 
 # ---------- photo scanning (Gemini) ----------
 PROMPT = """Find every product in the photo and read its date labels.
-Reply with a JSON list: {"name": short product description, "read": the date lines exactly as printed,
+First search the whole label, including small print at the bottom, for a shelf-life sentence.
+Reply with a JSON list: {"rule": that sentence copied word for word (such as "Use before 36 months from Mfg. Date") or "",
+"name": short product description, "read": the date lines exactly as printed,
 "expiry": printed expiry date or "", "mfg": manufacturing or packing date or "",
 "months": shelf life in months from manufacture, or 0, "box": [ymin, xmin, ymax, xmax] scaled 0-1000}.
 Dates are printed day/month/year. Write them as YYYY-MM-DD, or YYYY-MM if no day is printed.
@@ -346,6 +348,12 @@ def find_expiry(p):
         nums = [int(n) for n in str(text).split("-")]
         return nums if len(nums) == 3 else nums + [0]
     try:
+        rule = re.search(r"(\d+)\s*(month|year)", str(p.get("rule", "")), re.I)
+        if rule and "open" not in p["rule"].lower():
+            p["months"] = int(rule[1]) * (12 if rule[2].lower() == "year" else 1)
+            # "36 months from Mfg": a lone date is the manufacturing date, not the expiry
+            if not p.get("mfg") or p.get("expiry") == p.get("mfg"):
+                p["mfg"], p["expiry"] = p.get("mfg") or p.get("expiry"), ""
         if p.get("expiry"):
             year, month, day = parts(p["expiry"])
         else:
@@ -361,8 +369,8 @@ def find_expiry(p):
         return ""
 
 # Send the photo to the scanning service and get the dates
-def ask_gemini(photo):
-    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+def ask_gemini(photo, model=None):
+    model = model or os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
     body = {"contents": [{"parts": [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(photo).decode()}},
                                     {"text": PROMPT}]}],
             "generationConfig": {"responseMimeType": "application/json"}}
@@ -380,8 +388,8 @@ def scan(photo, mode):
     try:
         try:
             items = ask_gemini(photo)
-        except ValueError:            # garbled reply: try once more
-            items = ask_gemini(photo)
+        except (ValueError, OSError):   # garbled reply or busy model: try the faster one
+            items = ask_gemini(photo, "gemini-3.5-flash-lite")
         for p in items:
             p["expiry"] = find_expiry(p)
     except Exception as err:
@@ -413,7 +421,7 @@ def scan(photo, mode):
                       f'<span style="background:{color};color:#fff;font-size:12px;padding:2px">{i+1} {tag}</span></div>')
         except (KeyError, ValueError, TypeError):
             pass
-        rows += card(f'<b style="color:{color}">{i+1}. {tag}</b><br>Read: {escape(str(p.get("read", "")))}'
+        rows += card(f'<b style="color:{color}">{i+1}. {tag}</b><br>Read: {escape(str(p.get("read", "")))} {escape(str(p.get("rule", "")))}'
                      f'<p>Product name<input name="name{i}" value="{name}" required></p>'
                      f'<p>Check the expiry date<input type="date" name="expiry{i}" value="{p["expiry"]}" required></p>')
     picture = (f'<div style="position:relative"><img style="width:100%;display:block" '
