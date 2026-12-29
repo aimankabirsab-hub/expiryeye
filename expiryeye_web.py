@@ -332,7 +332,7 @@ try{new Notification('ExpiryEye reminder',{body:d.textContent});sessionStorage.s
 
 # Language menu: Google Translate shows the app pages in many languages
 LANG_UI = """<div id="translate" style="text-align:center;margin:8px auto 90px"></div>
-<script>function startTranslate(){new google.translate.TranslateElement({pageLanguage:'en'},'translate')}</script>
+<script>function startTranslate(){new google.translate.TranslateElement({pageLanguage:'en',includedLanguages:'en,as,bn,brx,doi,gu,hi,kn,ks,gom,mai,ml,mni-Mtei,mr,ne,or,pa,sa,sat,sd,ta,te,ur'},'translate')}</script>
 <script src="https://translate.google.com/translate_a/element.js?cb=startTranslate"></script>"""
 
 
