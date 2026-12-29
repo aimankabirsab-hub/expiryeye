@@ -35,7 +35,17 @@ def load():
     elif os.path.exists(data_file()):
         with open(data_file()) as f:
             data.update(json.load(f))
+    remove_expired(data)
     return data
+
+# Automatically move expired products to History as Wasted
+def remove_expired(data):
+    expired = [p for p in data["items"] if days_left(p) < 0]
+    for p in expired:
+        data["items"].remove(p)
+        data["log"].append({"name": p["name"], "qty": p["qty"], "type": "Wasted", "date": p["expiry"]})
+    if expired:
+        save(data)
 
 # Save products
 def save(data):
