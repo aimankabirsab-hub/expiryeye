@@ -26,6 +26,16 @@ def cloud(*command):
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.load(r)["result"]
 
+# Move expired products out of the inventory and into History as wasted
+def remove_expired(data):
+    today = date.today().isoformat()          # dates like 2028-05-31 compare correctly as text
+    expired = [p for p in data["items"] if p["expiry"] < today]
+    for p in expired:
+        data["items"].remove(p)
+        data["log"].append({"name": p["name"], "qty": p["qty"], "type": "Wasted", "date": p["expiry"]})
+    if expired:
+        save(data)
+
 # Read saved products
 def load():
     data = {"items": [], "log": [], "days": 7, "remind": True, "next": 1}
@@ -37,15 +47,6 @@ def load():
             data.update(json.load(f))
     remove_expired(data)
     return data
-
-# Automatically move expired products to History as Wasted
-def remove_expired(data):
-    expired = [p for p in data["items"] if days_left(p) < 0]
-    for p in expired:
-        data["items"].remove(p)
-        data["log"].append({"name": p["name"], "qty": p["qty"], "type": "Wasted", "date": p["expiry"]})
-    if expired:
-        save(data)
 
 # Save products
 def save(data):
