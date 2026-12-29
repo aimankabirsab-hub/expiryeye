@@ -272,8 +272,8 @@ def scan_page(data, q):
 
 # Screen: History
 def history(data, q):
-    return "<h1>History</h1><p>Every item you used up or threw away.</p>" + ("".join(
-        card(f"<b>{escape(x['name'])}</b> x {x['qty']}<br>{x['type']} &middot; {nice(x['date'])}")
+    return "<h1>History</h1><p>Items you used up, and items that expired.</p>" + ("".join(
+        card(f"<b>{escape(x['name'])}</b> x {x['qty']}<br>{'Expired' if x['type'] == 'Wasted' else x['type']} &middot; {nice(x['date'])}")
         for x in reversed(data["log"])) or card("Nothing here yet."))
 
 # Screen: Reports
@@ -330,14 +330,19 @@ SCRIPT = """const d=document.getElementById('due');
 if(d&&window.Notification&&Notification.permission==='granted'&&!sessionStorage.getItem('told')){
 try{new Notification('ExpiryEye reminder',{body:d.textContent});sessionStorage.setItem('told','1')}catch(e){}}"""
 
-# Top bar and bottom menu used on every screen
+# Language menu: Google Translate shows the app pages in many languages
+LANG_UI = """<div id="translate" style="text-align:center;margin:8px auto 90px"></div>
+<script>function startTranslate(){new google.translate.TranslateElement({pageLanguage:'en'},'translate')}</script>
+<script src="https://translate.google.com/translate_a/element.js?cb=startTranslate"></script>"""
+
+
 def layout(body, path="/"):
     tabs = (("/", "&#8962;", "Home"), ("/inventory", "&#9638;", "Inventory"), ("/scan", "&#8862;", "Scan"),
             ("/history", "&#8634;", "History"), ("/reports", "&#9783;", "Reports"))
     nav = "".join(f"<a class='{'on' if u == path else ''}' href='{u}'><b>{i}</b>{n}</a>" for u, i, n in tabs)
     return ('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f"<title>ExpiryEye</title><style>{CSS}</style><header><a href='/'><span class='logo'>&#128065;</span> Expiry<span class='green'>Eye</span></a>"
-            f"<a href='/settings'>&#9881;</a></header>{body}<nav>{nav}</nav><script>{SCRIPT}</script>")
+            f"<a href='/settings'>&#9881;</a></header>{body}{LANG_UI}<nav>{nav}</nav><script>{SCRIPT}</script>")
 
 
 # ---------- photo scanning (Gemini) ----------
