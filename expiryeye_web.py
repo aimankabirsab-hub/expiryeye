@@ -167,7 +167,11 @@ def product_form(action, values, label, hidden=""):
 def home(data, q):
     states = [status(p, data) for p in data["items"]]
     cards = card(f"<h2>{len(states)}</h2>Total products")
-    cards += "".join(card(f"<h2 class='{s.split()[0]}-text'>{states.count(s)}</h2>{s}") for s in STATES[1:])
+    gone = sum(x["type"] == "Wasted" for x in data["log"])    # expired ones already moved to History
+    for label in STATES[1:]:
+        total = states.count(label) + (gone if label == "Expired" else 0)
+        box = card(f"<h2 class='{label.split()[0]}-text'>{total}</h2>{label}")
+        cards += f"<a href='/history' style='text-decoration:none;color:inherit'>{box}</a>" if label == "Expired" else box
     due = sorted((p for p in data["items"] if status(p, data) != "Safe"), key=lambda p: p["expiry"])
     alert = ""
     if due and data["remind"]:
