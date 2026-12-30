@@ -336,10 +336,24 @@ SCRIPT = """const d=document.getElementById('due');
 if(d&&window.Notification&&Notification.permission==='granted'&&!sessionStorage.getItem('told')){
 try{new Notification('ExpiryEye reminder',{body:d.textContent});sessionStorage.setItem('told','1')}catch(e){}}"""
 
-# Language menu: Google Translate shows the app pages in many languages
-LANG_UI = """<div id="translate" style="text-align:center;margin:8px auto 90px"></div>
-<script>function startTranslate(){new google.translate.TranslateElement({pageLanguage:'en',includedLanguages:'en,as,bn,brx,doi,gu,hi,kn,ks,gom,mai,ml,mni-Mtei,mr,ne,or,pa,sa,sat,sd,ta,te,ur'},'translate')}</script>
-<script src="https://translate.google.com/translate_a/element.js?cb=startTranslate"></script>"""
+# Language menu: the choice is saved in the browser; Google does the translation
+LANGUAGES = {"en": "English", "kn": "ಕನ್ನಡ", "hi": "हिन्दी", "te": "తెలుగు", "ta": "தமிழ்", "ml": "മലയാളം",
+             "mr": "मराठी", "ur": "اردو", "bn": "বাংলা", "gu": "ગુજરાતી", "pa": "ਪੰਜਾਬੀ", "or": "ଓଡ଼ିଆ", "as": "অসমীয়া"}
+
+LANG_UI = """<label class="notranslate" style="display:block;margin:8px 0 4px">&#127760; Language
+<select id="lang">""" + "".join(f'<option value="{k}">{v}</option>' for k, v in LANGUAGES.items()) + """</select></label>
+<small style="display:block;text-align:center;margin-bottom:90px">Translation by Google</small>
+<div id="translate" style="display:none"></div>
+<style>.skiptranslate iframe{display:none!important}body{top:0!important}</style>
+<script>
+(()=>{const pick=document.getElementById('lang');let lang='en';
+try{lang=localStorage.getItem('lang')||'en'}catch(e){}
+const remember=l=>{document.cookie='googtrans='+(l=='en'?';max-age=0':'/en/'+l+';max-age=31536000')+';path=/'};
+pick.value=lang;remember(lang);
+pick.onchange=()=>{try{localStorage.setItem('lang',pick.value)}catch(e){}remember(pick.value);location.reload()};
+if(lang!='en'){window.startTranslate=()=>new google.translate.TranslateElement({pageLanguage:'en'},'translate');
+const js=document.createElement('script');js.src='https://translate.google.com/translate_a/element.js?cb=startTranslate';document.body.appendChild(js)}})()
+</script>"""
 
 
 def layout(body, path="/"):
