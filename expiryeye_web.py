@@ -121,6 +121,7 @@ def item(p, data, actions=False, first=False):
             body += button("done", "Wasted", "red", "Mark as wasted?", id=i, type="Wasted")
         else:
             body += button("done", "&#10003; Consumed", id=i, type="Consumed")
+            body += button("done", "Spoiled", "red", "Mark all of this as spoiled?", id=i, type="Spoiled")
     return card(body, "first" if first else "")
 
 CATS = ("Other products", "Food and groceries", "Beverages", "Personal care and cosmetics",
@@ -284,8 +285,9 @@ def history(data, q):
 def reports(data, q):
     total, months = {"Consumed": 0, "Wasted": 0}, {}
     for x in data["log"]:
-        total[x["type"]] += x["qty"]
-        months.setdefault(x["date"][:7], {"Consumed": 0, "Wasted": 0})[x["type"]] += x["qty"]
+        kind = "Wasted" if x["type"] == "Spoiled" else x["type"]    # spoiled counts as waste
+        total[kind] += x["qty"]
+        months.setdefault(x["date"][:7], {"Consumed": 0, "Wasted": 0})[kind] += x["qty"]
     u, w = total["Consumed"], total["Wasted"]
     rate = round(100 * u / (u + w)) if u + w else 0
     boxes = "".join(card(f"<h2>{n}</h2><small>{t}</small>") for n, t in ((u, "Items used"), (w, "Items wasted"), (f"{rate}%", "Used in time")))
@@ -489,11 +491,11 @@ def act(path, form, data):
         p.update(new)
     elif path == "/delete" and p:
         data["items"].remove(p)
-    elif path == "/done" and p and form["type"] in ("Consumed", "Wasted"):
+    elif path == "/done" and p and form["type"] in ("Consumed", "Wasted", "Spoiled"):
         expired = days_left(p) < 0
-        if expired != (form["type"] == "Wasted"):
+        if form["type"] != "Spoiled" and expired != (form["type"] == "Wasted"):
             raise ValueError
-        used = p["qty"] if expired else 1      # consume one at a time; waste all that is left
+        used = p["qty"] if form["type"] != "Consumed" else 1      # consume one at a time; waste all that is left
         p.setdefault("total", p["qty"])
         p["qty"] -= used
         if p["qty"] == 0:
