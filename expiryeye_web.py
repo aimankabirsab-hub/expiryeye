@@ -371,7 +371,46 @@ Spoiled|ಹಾಳಾಗಿದೆ|खराब हो गया|పాడైం�
 ✎ Edit|✎ ಬದಲಿಸಿ|✎ बदलें|✎ మార్చండి|✎ திருத்து
 🔔 Remind me|🔔 ನೆನಪಿಸಿ|🔔 याद दिलाएँ|🔔 గుర్తు చేయండి|🔔 நினைவூட்டு
 Search|ಹುಡುಕಿ|खोजें|వెతకండి|தேடு
-All|ಎಲ್ಲಾ|सभी|అన్నీ|அனைத்தும்""".splitlines())}
+All|ಎಲ್ಲಾ|सभी|అన్నీ|அனைத்தும்
+Search by name...|ಹೆಸರಿನಿಂದ ಹುಡುಕಿ|नाम से खोजें|పేరుతో వెతకండి|பெயரால் தேடு
+All categories|ಎಲ್ಲಾ ವರ್ಗಗಳು|सभी श्रेणियाँ|అన్ని వర్గాలు|அனைத்து வகைகள்
+Other products|ಇತರೆ|अन्य सामान|ఇతర వస్తువులు|பிற பொருட்கள்
+Food and groceries|ಆಹಾರ ಮತ್ತು ದಿನಸಿ|खाना और किराना|ఆహారం, కిరాణా|உணவு, மளிகை
+Beverages|ಪಾನೀಯಗಳು|पेय|పానీయాలు|பானங்கள்
+Personal care and cosmetics|ವೈಯಕ್ತಿಕ ಆರೈಕೆ|सौंदर्य सामान|సౌందర్య వస్తువులు|அழகு சாதனங்கள்
+Household cleaning products|ಶುಚಿಗೊಳಿಸುವ ವಸ್ತುಗಳು|सफ़ाई का सामान|శుభ్రపరిచే వస్తువులు|சுத்தம் செய்யும் பொருட்கள்
+Baby products|ಮಗುವಿನ ವಸ್ತುಗಳು|बच्चों का सामान|పిల్లల వస్తువులు|குழந்தை பொருட்கள்
+Medicines and first-aid supplies|ಔಷಧಿಗಳು|दवाइयाँ|మందులు|மருந்துகள்
+Supplements|ಪೂರಕಗಳು|सप्लीमेंट|సప్లిమెంట్లు|ஊட்டச்சத்து மாத்திரைகள்
+No products to show|ಯಾವುದೇ ವಸ್ತುಗಳಿಲ್ಲ|कोई सामान नहीं|వస్తువులు లేవు|பொருட்கள் இல்லை
+Nothing here yet.|ಇನ್ನೂ ಏನೂ ಇಲ್ಲ|अभी कुछ नहीं है|ఇంకా ఏమీ లేదు|இன்னும் எதுவும் இல்லை
+Nothing to use yet. Add a product.|ಒಂದು ವಸ್ತು ಸೇರಿಸಿ|एक सामान जोड़ें|ఒక వస్తువు చేర్చండి|ஒரு பொருளைச் சேர்க்கவும்
+No activity yet.|ಇನ್ನೂ ಚಟುವಟಿಕೆ ಇಲ್ಲ|अभी कोई गतिविधि नहीं|ఇంకా కార్యకలాపం లేదు|இன்னும் செயல்பாடு இல்லை
+Line up 2 or more products with the expiry labels facing the camera.|2 ಅಥವಾ ಹೆಚ್ಚು ವಸ್ತುಗಳ ದಿನಾಂಕ ಕ್ಯಾಮೆರಾಗೆ ಕಾಣುವಂತೆ ಇಡಿ|2 या ज़्यादा सामान की तारीख कैमरे की ओर रखें|2 లేదా ఎక్కువ వస్తువుల తేదీలు కెమెరాకు కనిపించేలా ఉంచండి|2 அல்லது அதிக பொருட்களின் தேதி கேமராவுக்குத் தெரியும்படி வைக்கவும்
+Take a close, clear photo of one expiry date.|ದಿನಾಂಕದ ಸ್ಪಷ್ಟ ಫೋಟೋ ಹತ್ತಿರದಿಂದ ತೆಗೆಯಿರಿ|तारीख की पास से साफ़ फोटो लें|తేదీని దగ్గరగా స్పష్టంగా ఫోటో తీయండి|தேதியை அருகில் தெளிவாகப் படம் எடுங்கள்
+Reading dates...|ದಿನಾಂಕ ಓದಲಾಗುತ್ತಿದೆ|तारीख पढ़ी जा रही है|తేదీ చదువుతోంది|தேதி படிக்கப்படுகிறது
+Close camera|ಕ್ಯಾಮೆರಾ ಮುಚ್ಚಿ|कैमरा बंद करें|కెమెరా మూసివేయండి|கேமராவை மூடு
+Check the expiry date|ದಿನಾಂಕ ಪರಿಶೀಲಿಸಿ|तारीख जाँचें|తేదీ సరిచూడండి|தேதியைச் சரிபார்க்கவும்
+Items you used up, and items that expired.|ಬಳಸಿದ ಮತ್ತು ಅವಧಿ ಮುಗಿದ ವಸ್ತುಗಳು|इस्तेमाल किए और एक्सपायर हुए सामान|వాడిన, గడువు ముగిసిన వస్తువులు|பயன்படுத்திய, காலாவதியான பொருட்கள்
+Items used|ಬಳಸಿದವು|इस्तेमाल किए|వాడినవి|பயன்படுத்தியவை
+Items wasted|ವ್ಯರ್ಥವಾದವು|बर्बाद हुए|వృథా అయినవి|வீணானவை
+Used in time|ಸಮಯಕ್ಕೆ ಬಳಸಿದ್ದು|समय पर इस्तेमाल|సమయానికి వాడినవి|நேரத்தில் பயன்படுத்தியது
+Monthly summary|ತಿಂಗಳ ಸಾರಾಂಶ|महीने का सार|నెలవారీ సారాంశం|மாதச் சுருக்கம்
+Welcome back 👋|ಸ್ವಾಗತ 👋|स्वागत है 👋|స్వాగతం 👋|வரவேற்பு 👋
+Next in line|ಮುಂದಿನದು|अगला|తదుపరిది|அடுத்தது
+Batch number (optional)|ಬ್ಯಾಚ್ ಸಂಖ್ಯೆ|बैच नंबर|బ్యాచ్ నంబర్|தொகுதி எண்
+Each unit has a different expiry date|ಪ್ರತಿಯೊಂದಕ್ಕೂ ಬೇರೆ ದಿನಾಂಕ|हर एक की अलग तारीख|ప్రతి దానికి వేరే తేదీ|ஒவ்வொன்றுக்கும் வேறு தேதி
+Save settings|ಉಳಿಸಿ|सहेजें|భద్రపరచండి|சேமி
+Erase all data|ಎಲ್ಲಾ ಅಳಿಸಿ|सब मिटाएँ|అన్నీ తొలగించు|அனைத்தையும் அழி
+Expires today|ಇಂದು ಅವಧಿ ಮುಗಿಯುತ್ತದೆ|आज एक्सपायर होगा|ఈరోజు గడువు ముగుస్తుంది|இன்று காலாவதி
+Expires in # days|# ದಿನಗಳಲ್ಲಿ ಅವಧಿ ಮುಗಿಯುತ್ತದೆ|# दिन में एक्सपायर होगा|# రోజుల్లో గడువు ముగుస్తుంది|# நாட்களில் காலாவதி
+Spoiled ·|ಹಾಳಾಗಿದೆ ·|खराब ·|పాడైంది ·|கெட்டது ·
+Consumed ·|ಬಳಸಿದೆ ·|इस्तेमाल ·|వాడారు ·|பயன்பட்டது ·
+Expired ·|ಅವಧಿ ಮುಗಿದಿದೆ ·|एक्सपायर ·|గడువు ముగిసింది ·|காலாவதி ·
+used #|ಬಳಸಿದ್ದು #|इस्तेमाल #|వాడినవి #|பயன்படுத்தியது #
+wasted #|ವ್ಯರ್ಥ #|बर्बाद #|వృథా #|வீண் #
+Left:|ಉಳಿದಿದೆ:|बाकी:|మిగిలింది:|மீதம்:
+# left|# ಉಳಿದಿದೆ|# बाकी|# మిగిలింది|# மீதம்""".splitlines())}
 
 LANG_UI = """<label style="display:block;margin:8px 0 90px">&#127760; Language
 <select id="lang"><option value="">English</option><option value="0">ಕನ್ನಡ</option><option value="1">हिन्दी</option><option value="2">తెలుగు</option><option value="3">தமிழ்</option></select></label>
@@ -380,9 +419,12 @@ LANG_UI = """<label style="display:block;margin:8px 0 90px">&#127760; Language
 const saved=(document.cookie.match(/(?:^|; )applang=([0-3])/)||[])[1]||'';pick.value=saved;
 pick.onchange=()=>{document.cookie='applang='+pick.value+';max-age=31536000;path=/';location.reload()};
 if(saved==='')return;
-function swap(){const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+const list=Object.keys(words).filter(k=>/#|·|:$/.test(k)).map(k=>[new RegExp(k.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\$&').replace(/#/g,'(\\\\d+)'),'g'),words[k][saved]]);
+function say(t){if(words[t])return words[t][saved];for(const [re,to] of list)t=t.replace(re,(m,x)=>to.replace('#',x));return t}
+function swap(){document.querySelectorAll('[placeholder]').forEach(e=>{if(words[e.placeholder])e.placeholder=words[e.placeholder][saved]});
+document.querySelectorAll('option').forEach(o=>{if(o.closest('#lang'))return;const t=o.text.trim();if(words[t]){o.value=o.value;o.setAttribute('value',o.value);o.textContent=words[t][saved]}});const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
 while(n=walk.nextNode()){const t=n.nodeValue.trim();
-if(!['SCRIPT','OPTION'].includes(n.parentNode.tagName)&&words[t])n.nodeValue=n.nodeValue.replace(t,words[t][saved])}}
+if(t&&!['SCRIPT','OPTION'].includes(n.parentNode.tagName)){const v=say(t);if(v!==t)n.nodeValue=n.nodeValue.replace(t,v)}}}
 swap();new MutationObserver(swap).observe(document.body,{childList:true,subtree:true})})()
 </script>"""
 
