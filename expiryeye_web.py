@@ -336,23 +336,54 @@ SCRIPT = """const d=document.getElementById('due');
 if(d&&window.Notification&&Notification.permission==='granted'&&!sessionStorage.getItem('told')){
 try{new Notification('ExpiryEye reminder',{body:d.textContent});sessionStorage.setItem('told','1')}catch(e){}}"""
 
-# Language menu: the choice is saved in the browser; Google does the translation
-LANGUAGES = {"en": "English", "kn": "ಕನ್ನಡ", "hi": "हिन्दी", "te": "తెలుగు", "ta": "தமிழ்", "ml": "മലയാളം",
-             "mr": "मराठी", "ur": "اردو", "bn": "বাংলা", "gu": "ગુજરાતી", "pa": "ਪੰਜਾਬੀ", "or": "ଓଡ଼ିଆ", "as": "অসমীয়া"}
+# Language menu: the app's own words in Indian languages, saved for every page
+WORDS = {r[0]: r[1:] for r in (line.split("|") for line in """Home|ಮುಖಪುಟ|होम|హోమ్|முகப்பு
+Inventory|ವಸ್ತುಗಳು|सामान|వస్తువులు|பொருட்கள்
+My Inventory|ನನ್ನ ವಸ್ತುಗಳು|मेरा सामान|నా వస్తువులు|என் பொருட்கள்
+Scan|ಸ್ಕ್ಯಾನ್|स्कैन|స్కాన్|ஸ்கேன்
+History|ಇತಿಹಾಸ|इतिहास|చరిత్ర|வரலாறு
+Reports|ವರದಿಗಳು|रिपोर्ट|నివేదికలు|அறிக்கைகள்
+Settings|ಸೆಟ್ಟಿಂಗ್‌ಗಳು|सेटिंग|సెట్టింగ్‌లు|அமைப்புகள்
+Expiry Overview|ಅವಧಿ ವಿವರ|एक्सपायरी जानकारी|గడువు వివరాలు|காலாவதி விவரம்
+Total products|ಒಟ್ಟು ವಸ್ತುಗಳು|कुल सामान|మొత్తం వస్తువులు|மொத்த பொருட்கள்
+Expired|ಅವಧಿ ಮುಗಿದಿದೆ|एक्सपायर हो गया|గడువు ముగిసింది|காலாவதியானது
+Expiring soon|ಬೇಗ ಮುಗಿಯಲಿದೆ|जल्द एक्सपायर होगा|త్వరలో ముగుస్తుంది|விரைவில் காலாவதி
+Safe|ಸುರಕ್ಷಿತ|सुरक्षित|సురక్షితం|பாதுகாப்பானது
+Use first|ಮೊದಲು ಬಳಸಿ|पहले इस्तेमाल करें|ముందు వాడండి|முதலில் பயன்படுத்துங்கள்
++ Add product|+ ವಸ್ತು ಸೇರಿಸಿ|+ सामान जोड़ें|+ వస్తువు చేర్చండి|+ பொருள் சேர்
+Add product|ವಸ್ತು ಸೇರಿಸಿ|सामान जोड़ें|వస్తువు చేర్చండి|பொருள் சேர்
++ Add|+ ಸೇರಿಸಿ|+ जोड़ें|+ చేర్చండి|+ சேர்
+Scan products|ವಸ್ತುಗಳ ಸ್ಕ್ಯಾನ್|सामान स्कैन करें|వస్తువులు స్కాన్ చేయండి|பொருட்களை ஸ்கேன் செய்
+Scan Products|ವಸ್ತುಗಳ ಸ್ಕ್ಯಾನ್|सामान स्कैन करें|వస్తువులు స్కాన్ చేయండి|பொருட்களை ஸ்கேன் செய்
+Use-first list|ಮೊದಲು ಬಳಸುವ ಪಟ್ಟಿ|पहले इस्तेमाल की सूची|ముందు వాడే జాబితా|முதலில் பயன்படுத்தும் பட்டியல்
+Find use-first product|ಮೊದಲು ಬಳಸುವ ವಸ್ತು|पहले क्या इस्तेमाल करें|ముందు ఏది వాడాలి|முதலில் எதைப் பயன்படுத்துவது
+Scan one date|ಒಂದು ದಿನಾಂಕ ಸ್ಕ್ಯಾನ್|एक तारीख स्कैन करें|ఒక తేదీ స్కాన్|ஒரு தேதி ஸ்கேன்
+📷 Take or upload a photo|📷 ಫೋಟೋ ತೆಗೆಯಿರಿ|📷 फोटो लें|📷 ఫోటో తీయండి|📷 படம் எடுங்கள்
+🎥 Live camera|🎥 ಕ್ಯಾಮೆರಾ|🎥 कैमरा|🎥 కెమెరా|🎥 கேமரா
+Capture|ಫೋಟೋ ತೆಗೆಯಿರಿ|फोटो खींचें|ఫోటో తీయండి|படம் பிடி
+Product name|ವಸ್ತುವಿನ ಹೆಸರು|सामान का नाम|వస్తువు పేరు|பொருளின் பெயர்
+Category|ವರ್ಗ|श्रेणी|వర్గం|வகை
+Quantity|ಪ್ರಮಾಣ|मात्रा|పరిమాణం|அளவு
+Expiry date|ಅವಧಿ ದಿನಾಂಕ|एक्सपायरी तारीख|గడువు తేదీ|காலாவதி தேதி
+Save product|ಉಳಿಸಿ|सहेजें|భద్రపరచండి|சேமி
+✓ Consumed|✓ ಬಳಸಿದೆ|✓ इस्तेमाल किया|✓ వాడాను|✓ பயன்படுத்தினேன்
+Spoiled|ಹಾಳಾಗಿದೆ|खराब हो गया|పాడైంది|கெட்டுவிட்டது
+✎ Edit|✎ ಬದಲಿಸಿ|✎ बदलें|✎ మార్చండి|✎ திருத்து
+🔔 Remind me|🔔 ನೆನಪಿಸಿ|🔔 याद दिलाएँ|🔔 గుర్తు చేయండి|🔔 நினைவூட்டு
+Search|ಹುಡುಕಿ|खोजें|వెతకండి|தேடு
+All|ಎಲ್ಲಾ|सभी|అన్నీ|அனைத்தும்""".splitlines())}
 
-LANG_UI = """<label class="notranslate" style="display:block;margin:8px 0 4px">&#127760; Language
-<select id="lang">""" + "".join(f'<option value="{k}">{v}</option>' for k, v in LANGUAGES.items()) + """</select></label>
-<small style="display:block;text-align:center;margin-bottom:90px">Translation by Google</small>
-<div id="translate" style="display:none"></div>
-<style>.skiptranslate iframe{display:none!important}body{top:0!important}</style>
+LANG_UI = """<label style="display:block;margin:8px 0 90px">&#127760; Language
+<select id="lang"><option value="">English</option><option value="0">ಕನ್ನಡ</option><option value="1">हिन्दी</option><option value="2">తెలుగు</option><option value="3">தமிழ்</option></select></label>
 <script>
-(()=>{const pick=document.getElementById('lang');let lang='en';
-try{lang=localStorage.getItem('lang')||'en'}catch(e){}
-const remember=l=>{document.cookie='googtrans='+(l=='en'?';max-age=0':'/en/'+l+';max-age=31536000')+';path=/'};
-pick.value=lang;remember(lang);
-pick.onchange=()=>{try{localStorage.setItem('lang',pick.value)}catch(e){}remember(pick.value);location.reload()};
-if(lang!='en'){window.startTranslate=()=>new google.translate.TranslateElement({pageLanguage:'en'},'translate');
-const js=document.createElement('script');js.src='https://translate.google.com/translate_a/element.js?cb=startTranslate';document.body.appendChild(js)}})()
+(()=>{const words=""" + json.dumps(WORDS) + """,pick=document.getElementById('lang');
+const saved=(document.cookie.match(/(?:^|; )applang=([0-3])/)||[])[1]||'';pick.value=saved;
+pick.onchange=()=>{document.cookie='applang='+pick.value+';max-age=31536000;path=/';location.reload()};
+if(saved==='')return;
+function swap(){const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+while(n=walk.nextNode()){const t=n.nodeValue.trim();
+if(!['SCRIPT','OPTION'].includes(n.parentNode.tagName)&&words[t])n.nodeValue=n.nodeValue.replace(t,words[t][saved])}}
+swap();new MutationObserver(swap).observe(document.body,{childList:true,subtree:true})})()
 </script>"""
 
 
